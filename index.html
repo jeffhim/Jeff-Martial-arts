@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="修武之路">
 <meta name="theme-color" content="#b8342e">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -3014,6 +3015,16 @@ service cloud.firestore {
 #gamePanel .gp-freq{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06)}
 #gamePanel .gp-freq .nm{flex:1}
 #gamePanel .gp-freq .st{font-size:12px;opacity:.8;white-space:nowrap}
+
+#gamePanel .gp-prof{padding:8px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:14px}
+#gamePanel .gp-prof .row{display:flex;align-items:center;gap:8px}
+#gamePanel .gp-prof .nm{flex:1}
+#gamePanel .gp-prof .lv{font-size:12px;background:rgba(217,119,6,.15);border-radius:999px;padding:2px 9px;white-space:nowrap}
+#gamePanel .gp-prof .sub{font-size:12px;opacity:.75;margin-top:2px}
+#gamePanel .gp-prof .bar{height:7px;border-radius:999px;background:rgba(0,0,0,.12);overflow:hidden;margin-top:5px}
+#gamePanel .gp-prof .bar>i{display:block;height:100%;background:linear-gradient(90deg,#b8933a,#d97706);border-radius:999px}
+#gamePanel textarea.gp-copy{width:100%;font-size:11px;border-radius:8px;border:1px solid rgba(0,0,0,.2);padding:6px;margin:4px 0;background:rgba(255,255,255,.6);color:inherit}
+#gamePanel .gp-btn{padding:6px 12px;border-radius:999px;border:1px solid #d97706;background:transparent;color:inherit;cursor:pointer;font-size:13px;margin:3px 4px 3px 0}
 #gamePanel .gp-freq input{width:52px;font-size:15px;padding:4px;border-radius:8px;border:1px solid rgba(0,0,0,.2);text-align:center}
 </style>
 <div id="gamePanel">
@@ -3054,7 +3065,28 @@ service cloud.firestore {
     <button id="gpRemindPerm" type="button" style="padding:6px 12px;border-radius:999px;border:1px solid #d97706;background:transparent;color:inherit;cursor:pointer">允許通知</button>
     <span id="gpRemindStatus" style="font-size:12px;opacity:.8"></span>
   </div>
-  <div class="gp-note">提醒喺 app 開住或者背景未被系統閂嗰陣先彈到。iPhone 閂晒 app 之後，純 GitHub Pages 冇伺服器推送，彈唔到通知；要閂晒都彈到，需要加 FCM／後端推送，之後可以再加。</div>
+  <details id="gpProfWrap">
+    <summary style="cursor:pointer;font-size:15px;margin-top:12px"><b>🏆 套路熟練度（萬次之路）</b></summary>
+    <div class="gp-note">「一招練一萬次」：最高級 10,000 次做終極目標，中間用對數比例分級，早期升得快、後期先拉長。每套按累計完成次數獨立計（用返你本身嘅練習記錄）。</div>
+    <div id="gpProf"></div>
+  </details>
+  <details id="gpPushWrap">
+    <summary style="cursor:pointer;font-size:15px;margin-top:12px"><b>📲 閂 app 都收到通知（真推送設定）</b></summary>
+    <div class="gp-note">一次性設定，之後每日夜晚 8 點（香港時間）由 GitHub 自動推送，閂晒 app 都收到。前提：iOS 16.4+、已加到主畫面、用主畫面圖示開 app、允許通知。金鑰喺你部電話入面產生，私鑰唔會傳去任何地方，你自己貼入 GitHub Secrets 就得。</div>
+    <div style="margin-top:8px">
+      <button class="gp-btn" id="gpPushGen" type="button">1. 產生金鑰</button>
+      <button class="gp-btn" id="gpPushSub" type="button">2. 訂閱推送</button>
+      <span id="gpPushStatus" style="font-size:12px;opacity:.8"></span>
+    </div>
+    <div id="gpPushOut" style="display:none">
+      <div class="gp-note">3. 去 GitHub repo → Settings → Secrets and variables → Actions → New repository secret，逐個貼以下三個（名稱要一模一樣）：</div>
+      <label style="font-size:12px">VAPID_PUBLIC_KEY</label><textarea class="gp-copy" id="gpOutPub" rows="2" readonly></textarea>
+      <label style="font-size:12px">VAPID_PRIVATE_KEY（私鑰，只貼入 GitHub Secrets，唔好貼俾任何人）</label><textarea class="gp-copy" id="gpOutPriv" rows="2" readonly></textarea>
+      <label style="font-size:12px">PUSH_SUBSCRIPTION</label><textarea class="gp-copy" id="gpOutSub" rows="3" readonly></textarea>
+      <div class="gp-note">貼完之後去 repo 嘅 Actions 頁，揀「每日練功推送」撳 Run workflow 試一次，收到通知就成功。</div>
+    </div>
+  </details>
+  <div class="gp-note">上面「練習提醒」係 app 開住嗰陣嘅本地提醒；真推送設定好之後，閂晒 app 都會喺夜晚 8 點收到。</div>
   <div class="gp-note">撳任務打剔完成，唔小心撳錯再撳一次取消。斷咗 streak 唔扣分，聽日再嚟過就得。</div>
 </div>
 <script>
@@ -3098,6 +3130,45 @@ service cloud.firestore {
     rows.sort(function(a,b){if(rank[a.status]!==rank[b.status])return rank[a.status]-rank[b.status];return b.daysAgo-a.daysAgo;});
     return rows;
   }
+
+  // ---- 套路熟練度：萬次之路（對數比例分級）----
+  // 理論：一萬小時定律（Ericsson 刻意練習）/ 武術「一招練一萬次」。
+  // 成套打一萬次係終極目標；中間門檻約每級 ×3（對數比例），早期升得快有動力，後期拉長。
+  var PROF_LEVELS=[
+    {n:0,t:'未開始'},{n:1,t:'初學'},{n:10,t:'入門'},{n:30,t:'熟習'},
+    {n:100,t:'熟練'},{n:300,t:'精熟'},{n:1000,t:'精通'},{n:3000,t:'化境'},
+    {n:10000,t:'止戈為武'}
+  ];
+  function profOf(count){
+    var i=0;
+    for(var k=0;k<PROF_LEVELS.length;k++){if(count>=PROF_LEVELS[k].n)i=k;}
+    var cur=PROF_LEVELS[i],next=PROF_LEVELS[i+1]||null;
+    var pct=100;
+    if(next){
+      var a=Math.log10(cur.n+1),b=Math.log10(next.n+1),c=Math.log10(count+1);
+      pct=Math.max(0,Math.min(100,Math.round((c-a)/(b-a)*100)));
+    }
+    return{level:i,title:cur.t,next:next,remain:next?next.n-count:0,pct:pct};
+  }
+  function renderProf(){
+    var wrap=document.getElementById('gpProf');if(!wrap)return;
+    wrap.innerHTML='';
+    if(!ready()||!state.techniques.length){wrap.innerHTML='<div class="gp-note">載入套路資料中⋯</div>';return;}
+    var rows=state.techniques.map(function(t){
+      ensurePracticeLog(t);
+      return{t:t,count:(t.practiceLog||[]).length};
+    }).sort(function(a,b){return b.count-a.count;});
+    rows.forEach(function(r){
+      var pr=profOf(r.count);
+      var d=document.createElement('div');d.className='gp-prof';
+      d.innerHTML='<div class="row"><span class="nm"></span><span class="lv"></span></div><div class="bar"><i></i></div><div class="sub"></div>';
+      d.querySelector('.nm').textContent='「'+r.t.name+'」'+(r.t.style?'（'+r.t.style+'）':'');
+      d.querySelector('.lv').textContent='Lv.'+pr.level+' '+pr.title;
+      d.querySelector('.bar>i').style.width=pr.pct+'%';
+      d.querySelector('.sub').textContent='累計 '+r.count+' 次'+(pr.next?(' · 距離「'+pr.next.t+'」（'+pr.next.n+' 次）仲差 '+pr.remain+' 次'):' · 已達萬次，止戈為武！');
+      wrap.appendChild(d);
+    });
+  }
   function render(say){
     var L=levelOf(state2.xp),rows=dueRows();
     var doneToday=rows.filter(function(r){return r.status==='done';}).length;
@@ -3114,6 +3185,7 @@ service cloud.firestore {
     var wrap=document.getElementById('gpTasks');wrap.innerHTML='';
     if(ready()&&state.techniques.length&&!rows.length)
       wrap.innerHTML='<div class="gp-note">冇到期套路。去「訓練紀錄」可以隨時打剔練習。</div>';
+    renderProf();
     rows.forEach(function(r){
       var isDone=r.status==='done';
       var b=document.createElement('button');
@@ -3134,7 +3206,9 @@ service cloud.firestore {
     var orig=togglePractice;
     togglePractice=function(t,dateStr){
       var was=hasPracticeOn(t,dateStr);
+      var profBefore=profOf((t.practiceLog||[]).length);
       orig(t,dateStr);
+      var profAfter=profOf((t.practiceLog||[]).length);
       var now=hasPracticeOn(t,dateStr);
       if(dateStr===todayStr()&&was!==now){
         var before=levelOf(state2.xp).lv;
@@ -3144,7 +3218,7 @@ service cloud.firestore {
           var pig=document.getElementById('gpPig');
           pig.classList.remove('bounce');void pig.offsetWidth;pig.classList.add('bounce');
           var after=levelOf(state2.xp);
-          render(after.lv>before?('升級啦！Lv.'+after.lv+' '+after.title+'，Papa 好勁！'):PRAISE[Math.floor(Math.random()*PRAISE.length)]);
+          render(profAfter.level>profBefore.level?('「'+t.name+'」熟練度升級：'+profAfter.title+'！Papa 好勁！'):(after.lv>before?('升級啦！Lv.'+after.lv+' '+after.title+'，Papa 好勁！'):PRAISE[Math.floor(Math.random()*PRAISE.length)]));
         }else render();
       }else render();
       if(typeof updateTrainBadge==='function')updateTrainBadge();
@@ -3186,6 +3260,61 @@ service cloud.firestore {
     if(hm>=state2.reminder.time&&state2.reminder.lastFired!==date){
       state2.reminder.lastFired=date;save(state2);fireReminder();
     }
+  }
+
+  // ---- 真推送（Web Push）：金鑰喺部電話產生，私鑰只俾 Papa 貼入 GitHub Secrets ----
+  function b64url(buf){
+    var bytes=new Uint8Array(buf),bin='';
+    bytes.forEach(function(b){bin+=String.fromCharCode(b);});
+    return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function pushStatus(msg){var el=document.getElementById('gpPushStatus');if(el)el.textContent=msg;}
+  var pushKeys=null;
+  try{pushKeys=JSON.parse(localStorage.getItem('jeffMartialPushKeys')||'null');}catch(e){}
+  function showPushOut(sub){
+    if(!pushKeys)return;
+    document.getElementById('gpPushOut').style.display='block';
+    document.getElementById('gpOutPub').value=pushKeys.pub;
+    document.getElementById('gpOutPriv').value=pushKeys.priv;
+    if(sub)document.getElementById('gpOutSub').value=JSON.stringify(sub);
+  }
+  document.getElementById('gpPushGen').onclick=function(){
+    if(!window.crypto||!crypto.subtle){pushStatus('呢個瀏覽器唔支援產生金鑰');return;}
+    crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']).then(function(kp){
+      return Promise.all([crypto.subtle.exportKey('raw',kp.publicKey),crypto.subtle.exportKey('jwk',kp.privateKey)]);
+    }).then(function(res){
+      pushKeys={pub:b64url(res[0]),priv:res[1].d};
+      try{localStorage.setItem('jeffMartialPushKeys',JSON.stringify(pushKeys));}catch(e){}
+      showPushOut(null);
+      pushStatus('金鑰產生好，跟住撳「2. 訂閱推送」');
+    }).catch(function(e){pushStatus('產生金鑰失敗：'+e.message);});
+  };
+  document.getElementById('gpPushSub').onclick=function(){
+    if(!pushKeys){pushStatus('先撳「1. 產生金鑰」');return;}
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)){pushStatus('呢個環境唔支援推送（iPhone 要加到主畫面用圖示開）');return;}
+    Notification.requestPermission().then(function(perm){
+      if(perm!=='granted'){pushStatus('通知未允許，去系統設定開返');return null;}
+      return navigator.serviceWorker.register('sw.js');
+    }).then(function(reg){
+      if(!reg)return null;
+      return navigator.serviceWorker.ready;
+    }).then(function(reg){
+      if(!reg)return null;
+      var pad='='.repeat((4-pushKeys.pub.length%4)%4);
+      var raw=atob((pushKeys.pub+pad).replace(/-/g,'+').replace(/_/g,'/'));
+      var key=new Uint8Array(raw.length);
+      for(var i=0;i<raw.length;i++)key[i]=raw.charCodeAt(i);
+      return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    }).then(function(sub){
+      if(!sub)return;
+      showPushOut(sub.toJSON());
+      pushStatus('訂閱成功！貼埋下面三個值入 GitHub Secrets 就完成');
+    }).catch(function(e){pushStatus('訂閱失敗：'+e.message);});
+  };
+  if(pushKeys)showPushOut(null);
+  // 註冊 service worker（推送接收 + 通知點擊開 app）
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
   }
   render();remindStatus();
   var tries=0;
