@@ -2984,6 +2984,147 @@ service cloud.firestore {
     <p>貫徹止戈為武 上善若水的哲學</p>
   </div>
 
+<!-- ====== 修武日常（趣味性） ====== -->
+<style>
+#gamePanel{margin:12px;padding:14px;border-radius:16px;background:linear-gradient(135deg,#fff7ed,#fdf2f8);border:1px solid #f5d0c5;color:#3f2d20}
+.dark #gamePanel{background:linear-gradient(135deg,#2b2118,#2a1e26);border-color:#5b4232;color:#f3e7dc}
+#gamePanel .gp-head{display:flex;gap:12px;align-items:center}
+#gamePanel .gp-pig{flex:0 0 auto;width:64px;height:64px}
+#gamePanel .gp-pig.bounce{animation:gpBounce .6s ease}
+@keyframes gpBounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-8px)}}
+#gamePanel .gp-title{font-weight:700;font-size:17px}
+#gamePanel .gp-say{font-size:13px;opacity:.85;margin-top:2px}
+#gamePanel .gp-meta{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px;font-size:13px}
+#gamePanel .gp-chip{background:rgba(255,255,255,.65);border:1px solid rgba(0,0,0,.08);border-radius:999px;padding:3px 10px}
+.dark #gamePanel .gp-chip{background:rgba(255,255,255,.08)}
+#gamePanel .gp-bar{height:10px;border-radius:999px;background:rgba(0,0,0,.12);overflow:hidden}
+#gamePanel .gp-bar>i{display:block;height:100%;background:linear-gradient(90deg,#d97706,#ec4899);border-radius:999px;transition:width .5s ease}
+#gamePanel .gp-xp{font-size:12px;opacity:.8;margin-top:4px}
+#gamePanel h4{margin:12px 0 6px;font-size:15px}
+#gamePanel .gp-task{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:14px;color:inherit;cursor:pointer}
+.dark #gamePanel .gp-task{background:rgba(255,255,255,.07)}
+#gamePanel .gp-task .box{flex:0 0 auto;width:22px;height:22px;border-radius:7px;border:2px solid #d97706;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff}
+#gamePanel .gp-task.done{opacity:.65}
+#gamePanel .gp-task.done .box{background:#d97706}
+#gamePanel .gp-task.done .txt{text-decoration:line-through}
+#gamePanel .gp-task .xp{margin-left:auto;font-size:12px;opacity:.75;white-space:nowrap}
+#gamePanel .gp-note{font-size:12px;opacity:.75;margin-top:8px}
+</style>
+<div id="gamePanel">
+  <div class="gp-head">
+    <svg class="gp-pig" id="gpPig" viewBox="0 0 100 100" role="img" aria-label="小奶奶">
+      <ellipse cx="50" cy="58" rx="38" ry="32" fill="#b07a4f"/>
+      <ellipse cx="50" cy="58" rx="38" ry="32" fill="none"/>
+      <path d="M42 28 Q50 24 58 28 L56 66 Q50 70 44 66 Z" fill="#fff7f0"/>
+      <path d="M30 34 Q50 22 70 34 Q50 30 30 34" fill="#fff7f0"/>
+      <path d="M16 78 Q50 92 84 78 L84 88 Q50 100 16 88 Z" fill="#fff7f0" opacity=".9"/>
+      <circle cx="36" cy="54" r="4.5" fill="#2b1c12"/>
+      <circle cx="64" cy="54" r="4.5" fill="#2b1c12"/>
+      <ellipse cx="50" cy="66" rx="8" ry="6" fill="#e8a0a8"/>
+      <circle cx="47" cy="66" r="1.6" fill="#b95f6d"/>
+      <circle cx="53" cy="66" r="1.6" fill="#b95f6d"/>
+      <ellipse cx="24" cy="38" rx="7" ry="9" fill="#9a683f" transform="rotate(-20 24 38)"/>
+      <ellipse cx="76" cy="38" rx="7" ry="9" fill="#9a683f" transform="rotate(20 76 38)"/>
+      <ellipse cx="34" cy="90" rx="7" ry="4" fill="#d9a08a"/>
+      <ellipse cx="66" cy="90" rx="7" ry="4" fill="#d9a08a"/>
+    </svg>
+    <div>
+      <div class="gp-title">修武日常 · 小奶奶陪練</div>
+      <div class="gp-say" id="gpSay">Papa，今日練少少都好呀。</div>
+    </div>
+  </div>
+  <div class="gp-meta">
+    <span class="gp-chip" id="gpLevel">Lv.1 初入門牆</span>
+    <span class="gp-chip" id="gpStreak">🔥 連續 0 日</span>
+    <span class="gp-chip" id="gpToday">今日 0/3</span>
+  </div>
+  <div class="gp-bar"><i id="gpBar" style="width:0%"></i></div>
+  <div class="gp-xp" id="gpXpText">0 XP</div>
+  <h4>📋 每日任務</h4>
+  <div id="gpTasks"></div>
+  <div class="gp-note">撳一下打剔完成，唔小心撳錯再撳一次取消。斷咗 streak 唔扣分，聽日再嚟過就得。</div>
+</div>
+<script>
+(function(){
+  var KEY='jeffMartialGame';
+  var TITLES=['初入門牆','纏絲初成','鬆沉有功','勁路漸通','虛實分明','剛柔並濟','上善若水','止戈為武'];
+  var POOL=[
+    {t:'成套老架一路打一次，今次專注虛實分清',xp:40},
+    {t:'成套老架一路打一次，今次專注纏絲勁由腰胯帶動',xp:40},
+    {t:'成套老架一路慢打一次，專注鬆沉，唔好急',xp:40},
+    {t:'成套老架二路溫招打一次，記唔起嗰度停低睇返再接',xp:40},
+    {t:'成套老架二路打一次，專注發勁前先蓄勁',xp:40},
+    {t:'八極拳小架成套打一次，震腳要穩',xp:30},
+    {t:'八極拳成套打一次，專注衝拳勁路',xp:30},
+    {t:'劈掛掌成套打一次，大開大合，左右要對稱',xp:30},
+    {t:'八卦掌成套打一次，走圈步法要穩',xp:30},
+    {t:'揀一套你最想練嘅套路，成套打一次',xp:30},
+    {t:'成套老架一路加雲手收尾，專注上下相隨',xp:45},
+    {t:'站樁 5 分鐘做熱身，再成套打一套你鍾意嘅',xp:35}
+  ];
+  var PRAISE=['好嘢 Papa！小奶奶見到你有練㗎。','勁呀，鬆沉有功，慢慢嚟。','完成啦！飲啖水，抖一抖先。','Papa 好叻，今日又進步少少。','纏絲勁出嚟啦，小奶奶好開心。'];
+  function todayStr(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
+  function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+  var state=load();
+  state.xp=state.xp||0; state.done=state.done||{}; state.days=state.days||{};
+  function seededTasks(dateStr){
+    var seed=0; for(var i=0;i<dateStr.length;i++) seed=(seed*31+dateStr.charCodeAt(i))>>>0;
+    function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+    var idx=POOL.map(function(_,i){return i;});
+    for(var j=idx.length-1;j>0;j--){var k=Math.floor(rnd()*(j+1));var tmp=idx[j];idx[j]=idx[k];idx[k]=tmp;}
+    return idx.slice(0,3);
+  }
+  function levelOf(xp){var lv=1,need=100,acc=0;while(xp>=acc+need){acc+=need;lv++;need=Math.round(need*1.4);}return{lv:lv,title:TITLES[Math.min(lv-1,TITLES.length-1)],into:xp-acc,need:need};}
+  function streak(){
+    var n=0,d=new Date();
+    if(!state.days[todayStr(d)]) d.setDate(d.getDate()-1);
+    while(state.days[todayStr(d)]){n++;d.setDate(d.getDate()-1);}
+    return n;
+  }
+  function render(say){
+    var date=todayStr(), tasks=seededTasks(date), doneList=state.done[date]||[];
+    var L=levelOf(state.xp);
+    document.getElementById('gpLevel').textContent='Lv.'+L.lv+' '+L.title;
+    var st=streak();
+    document.getElementById('gpStreak').textContent='🔥 連續 '+st+' 日';
+    document.getElementById('gpToday').textContent='今日 '+doneList.length+'/3';
+    document.getElementById('gpBar').style.width=Math.min(100,Math.round(L.into/L.need*100))+'%';
+    document.getElementById('gpXpText').textContent=state.xp+' XP · 距離下一級仲差 '+(L.need-L.into)+' XP';
+    if(say) document.getElementById('gpSay').textContent=say;
+    else if(doneList.length===3) document.getElementById('gpSay').textContent='今日三個任務完成晒，Papa 好叻！';
+    else if(st===0) document.getElementById('gpSay').textContent='Papa，今日打一套啦，Papa。';
+    else document.getElementById('gpSay').textContent='已經連續 '+st+' 日啦，慢慢嚟，唔好急。';
+    var wrap=document.getElementById('gpTasks'); wrap.innerHTML='';
+    tasks.forEach(function(pi){
+      var item=POOL[pi], isDone=doneList.indexOf(pi)>=0;
+      var b=document.createElement('button');
+      b.className='gp-task'+(isDone?' done':'');
+      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"></span><span class="xp">+'+item.xp+' XP</span>';
+      b.querySelector('.txt').textContent=item.t;
+      b.onclick=function(){
+        var list=state.done[date]||(state.done[date]=[]);
+        var pos=list.indexOf(pi);
+        if(pos>=0){list.splice(pos,1);state.xp=Math.max(0,state.xp-item.xp);}
+        else{
+          var before=levelOf(state.xp).lv;
+          list.push(pi);state.xp+=item.xp;state.days[date]=true;
+          var pig=document.getElementById('gpPig');
+          pig.classList.remove('bounce');void pig.offsetWidth;pig.classList.add('bounce');
+          var after=levelOf(state.xp);
+          render(after.lv>before?('升級啦！Lv.'+after.lv+' '+after.title+'，Papa 好勁！'):PRAISE[Math.floor(Math.random()*PRAISE.length)]);
+          save(state);return;
+        }
+        if(list.length===0) delete state.days[date];
+        save(state);render();
+      };
+      wrap.appendChild(b);
+    });
+  }
+  render();
+})();
+</script>
+
   <div class="dropdown-menu hidden" id="dropMenu">
     <button class="dropdown-item" id="btnPublish"><i class="fas fa-globe"></i>發佈分享</button>
     <button class="dropdown-item" id="btnExport"><i class="fas fa-file-export"></i>匯出 JSON</button>
