@@ -1719,6 +1719,7 @@ html.dark .train-check-item.checked {
   background: rgba(39,174,96,0.06);
 }
 .train-checkbox {
+  position: relative;
   width: 24px;
   height: 24px;
   border-radius: 7px;
@@ -1732,6 +1733,7 @@ html.dark .train-check-item.checked {
   color: transparent;
   font-size: 13px;
 }
+.train-checkbox::after { content: ''; position: absolute; inset: -11px; }
 .train-check-item.checked .train-checkbox {
   border-color: var(--success);
   background: var(--success);
@@ -3005,9 +3007,11 @@ service cloud.firestore {
 #gamePanel h4{margin:12px 0 6px;font-size:15px}
 #gamePanel .gp-task{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:14px;color:inherit;cursor:pointer}
 .dark #gamePanel .gp-task{background:rgba(255,255,255,.07)}
-#gamePanel .gp-task .box{flex:0 0 auto;width:22px;height:22px;border-radius:7px;border:2px solid #d97706;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff}
+#gamePanel .gp-task .box{flex:0 0 auto;width:44px;height:44px;margin:-6px 0 -6px -6px;border-radius:12px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+#gamePanel .gp-task .box i{width:26px;height:26px;border-radius:8px;border:2px solid #d97706;display:flex;align-items:center;justify-content:center;font-style:normal;background:rgba(255,255,255,.6)}
+#gamePanel .gp-task.done .box i{background:#d97706}
+#gamePanel .gp-task .go{flex:0 0 auto;opacity:.45;font-size:18px;margin-left:2px}
 #gamePanel .gp-task.done{opacity:.65}
-#gamePanel .gp-task.done .box{background:#d97706}
 #gamePanel .gp-task.done .txt{text-decoration:line-through}
 #gamePanel .gp-task .sub{display:block;font-size:12px;opacity:.75;margin-top:2px}
 #gamePanel .gp-task .xp{margin-left:auto;font-size:12px;opacity:.75;white-space:nowrap}
@@ -3185,14 +3189,15 @@ service cloud.firestore {
     renderProf();
     rows.forEach(function(r){
       var isDone=r.status==='done';
-      var b=document.createElement('button');
+      var b=document.createElement('div');
       b.className='gp-task'+(isDone?' done':'');
-      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+xpOf(r.t)+' XP</span>';
+      b.innerHTML='<button type="button" class="box" aria-label="'+(isDone?'取消完成':'完成')+'"><i>'+(isDone?'✓':'')+'</i></button><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+xpOf(r.t)+' XP</span><span class="go">›</span>';
       b.querySelector('.nm').textContent='成套「'+r.t.name+'」';
       var ago=r.last?(r.daysAgo+' 日冇練 · 上次 '+r.last):'從未練習';
       var label=r.status==='due'?'🔴 到期':(r.status==='soon'?'🟡 就到期':'✓ 今日已練');
       b.querySelector('.sub').textContent=(r.t.style?r.t.style+'｜':'')+diffOf(r.t)+' · +'+xpOf(r.t)+' XP｜'+label+' · 提醒日數 '+r.rd+' 日 · '+ago;
-      b.onclick=function(){togglePractice(r.t,todayStr());};
+      b.querySelector('.box').onclick=function(e){e.stopPropagation();togglePractice(r.t,todayStr());};
+      b.onclick=function(){if(typeof showDetail==='function')showDetail(r.t.id);};
       wrap.appendChild(b);
     });
   }
@@ -3992,10 +3997,14 @@ function applyDragReorder(sortedList, fromIdx, toIdx, insertBefore) {
 /* ============================================================
    DETAIL VIEW (套路詳情)
    ============================================================ */
+var detailReturnTab = 'database';
 function showDetail(id) {
   var t = state.techniques.find(function(x) { return x.id === id; });
   if (!t) return;
   ensureMoves(t);
+  detailReturnTab = (typeof currentTab !== 'undefined' && currentTab) ? currentTab : 'database';
+  document.getElementById('mainArea').classList.remove('hidden');
+  ['trainView','bodyView','kyuView'].forEach(function(v){ var el=document.getElementById(v); if(el) el.classList.add('hidden'); });
 
   document.getElementById('listView').classList.add('hidden');
   document.getElementById('fabBtn').classList.add('hidden');
@@ -4004,7 +4013,9 @@ function showDetail(id) {
   var dv = document.getElementById('detailView');
   dv.classList.remove('hidden');
 
-  /* Swipe right to go back */
+  /* Swipe right to go back (bind once) */
+  if (dv.dataset.swipeBound) { renderDetailContent(t, dv); return; }
+  dv.dataset.swipeBound = '1';
   var swStartX = 0, swStartY = 0, swTracking = false;
   dv.addEventListener('touchstart', function(e) {
     var touch = e.touches[0];
@@ -4297,11 +4308,16 @@ function goBack() {
   document.getElementById('detailView').classList.add('hidden');
   document.getElementById('detailView').innerHTML = '';
   document.getElementById('listView').classList.remove('hidden');
-  document.getElementById('fabBtn').classList.remove('hidden');
-  document.getElementById('searchBarWrap').classList.remove('hidden');
   document.getElementById('bottomTabs').classList.remove('hidden');
-  renderTabs();
-  renderList();
+  if (typeof detailReturnTab !== 'undefined' && detailReturnTab && detailReturnTab !== 'database') {
+    switchTab(detailReturnTab, true);
+  } else {
+    document.getElementById('mainArea').classList.remove('hidden');
+    document.getElementById('fabBtn').classList.remove('hidden');
+    document.getElementById('searchBarWrap').classList.remove('hidden');
+    renderTabs();
+    renderList();
+  }
   updateTrainBadge();
 }
 
@@ -5577,13 +5593,18 @@ function renderTraining() {
 
   /* Check items */
   wrap.querySelectorAll('.train-check-item').forEach(function(item) {
-    item.addEventListener('click', function() {
+    item.addEventListener('click', function(e) {
       var id = parseInt(item.getAttribute('data-check-id'), 10);
       var t = state.techniques.find(function(x) { return x.id === id; });
       if (!t) return;
-      togglePractice(t, selDate);
-      renderTraining();
-      updateTrainBadge();
+      if (e.target.closest && e.target.closest('.train-checkbox')) {
+        e.stopPropagation();
+        togglePractice(t, selDate);
+        renderTraining();
+        updateTrainBadge();
+      } else {
+        showDetail(id);
+      }
     });
   });
 
