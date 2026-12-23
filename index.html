@@ -2987,6 +2987,7 @@ service cloud.firestore {
 
 <!-- ====== 修武日常（趣味性） ====== -->
 <style>
+.card-prof{margin-top:8px;font-size:12px;opacity:.9}.card-prof-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.card-prof-lv{background:rgba(217,119,6,.15);border-radius:999px;padding:2px 9px;font-weight:600}.card-prof-next{margin-left:auto;opacity:.75}.card-prof-bar{height:6px;border-radius:999px;background:rgba(0,0,0,.12);overflow:hidden;margin-top:5px}.card-prof-bar>i{display:block;height:100%;background:linear-gradient(90deg,#b8933a,#d97706);border-radius:999px}
 #gamePanel{margin:12px;padding:14px;border-radius:16px;background:linear-gradient(135deg,#fff7ed,#fdf2f8);border:1px solid #f5d0c5;color:#3f2d20}
 .dark #gamePanel{background:linear-gradient(135deg,#2b2118,#2a1e26);border-color:#5b4232;color:#f3e7dc}
 #gamePanel .gp-head{display:flex;gap:12px;align-items:center}
@@ -3065,11 +3066,6 @@ service cloud.firestore {
     <button id="gpRemindPerm" type="button" style="padding:6px 12px;border-radius:999px;border:1px solid #d97706;background:transparent;color:inherit;cursor:pointer">允許通知</button>
     <span id="gpRemindStatus" style="font-size:12px;opacity:.8"></span>
   </div>
-  <details id="gpProfWrap">
-    <summary style="cursor:pointer;font-size:15px;margin-top:12px"><b>🏆 套路熟練度（萬次之路）</b></summary>
-    <div class="gp-note">「一招練一萬次」：最高級 10,000 次做終極目標，中間用對數比例分級，早期升得快、後期先拉長。每套按累計完成次數獨立計（用返你本身嘅練習記錄）。</div>
-    <div id="gpProf"></div>
-  </details>
   <details id="gpPushWrap">
     <summary style="cursor:pointer;font-size:15px;margin-top:12px"><b>📲 閂 app 都收到通知（真推送設定）</b></summary>
     <div class="gp-note">一次性設定，之後每日夜晚 8 點（香港時間）由 GitHub 自動推送，閂晒 app 都收到。前提：iOS 16.4+、已加到主畫面、用主畫面圖示開 app、允許通知。金鑰喺你部電話入面產生，私鑰唔會傳去任何地方，你自己貼入 GitHub Secrets 就得。</div>
@@ -3151,7 +3147,7 @@ service cloud.firestore {
     return{level:i,title:cur.t,next:next,remain:next?next.n-count:0,pct:pct};
   }
   function renderProf(){
-    var wrap=document.getElementById('gpProf');if(!wrap)return;
+    var wrap=document.getElementById('gpProf');if(!wrap)return;if(!wrap)return;
     wrap.innerHTML='';
     if(!ready()||!state.techniques.length){wrap.innerHTML='<div class="gp-note">載入套路資料中⋯</div>';return;}
     var rows=state.techniques.map(function(t){
@@ -3169,12 +3165,22 @@ service cloud.firestore {
       wrap.appendChild(d);
     });
   }
-  function render(say){
+  window.gpProfHTML=function(t){
+    var count=(t.practiceLog||[]).length;var pr=profOf(count);
+    var pct=pr.pct;
+    var nextTxt=pr.next?('差 '+pr.remain+' 次升'+pr.next.t):'已達最高級';
+    return '<div class="card-prof"><div class="card-prof-row"><span class="card-prof-lv">🏆 '+pr.title+'</span><span>累計 '+count+' 次</span><span class="card-prof-next">'+nextTxt+'</span></div><div class="card-prof-bar"><i style="width:'+pct+'%"></i></div></div>';
+  };
+  function movePanel(){
+    var panel=document.getElementById('gamePanel'),tv=document.getElementById('trainView');
+    if(panel&&tv&&panel.parentNode!==tv)tv.insertBefore(panel,tv.firstChild);
+  }
+  function render(say){movePanel();
     var L=levelOf(state2.xp),rows=dueRows();
     var doneToday=rows.filter(function(r){return r.status==='done';}).length;
     document.getElementById('gpLevel').textContent='Lv.'+L.lv+' '+L.title;
     document.getElementById('gpStreak').textContent='🔥 連續 '+streak()+' 日';
-    document.getElementById('gpToday').textContent='今日已練 '+doneToday+' 套';
+    var _mini=document.getElementById('gpMini');if(_mini)_mini.innerHTML='🐹 '+document.getElementById('gpLevel').textContent+' · '+document.getElementById('gpStreak').textContent+' · 今日 '+rows.filter(function(r){return r.status!=='done';}).length+' 個任務 ›';document.getElementById('gpToday').textContent='今日已練 '+doneToday+' 套';
     document.getElementById('gpBar').style.width=Math.min(100,Math.round(L.into/L.need*100))+'%';
     document.getElementById('gpXpText').textContent=state2.xp+' XP · 距離下一級仲差 '+(L.need-L.into)+' XP';
     if(say)document.getElementById('gpSay').textContent=say;
@@ -3184,7 +3190,7 @@ service cloud.firestore {
     else document.getElementById('gpSay').textContent='Papa，今日打一套啦。';
     var wrap=document.getElementById('gpTasks');wrap.innerHTML='';
     if(ready()&&state.techniques.length&&!rows.length)
-      wrap.innerHTML='<div class="gp-note">冇到期套路。去「訓練紀錄」可以隨時打剔練習。</div>';
+      wrap.innerHTML='<div class="gp-note">冇到期套路。下面可以隨時打剔練習。</div>';
     renderProf();
     rows.forEach(function(r){
       var isDone=r.status==='done';
@@ -3346,6 +3352,7 @@ service cloud.firestore {
 
   <div class="main" id="mainArea">
     <div id="listView">
+      <button id="gpMini" type="button" style="display:block;width:calc(100% - 24px);margin:10px 12px 2px;padding:8px 12px;border-radius:999px;border:1px solid #f5d0c5;background:linear-gradient(135deg,#fff7ed,#fdf2f8);color:#3f2d20;font-size:13px;text-align:left;cursor:pointer">🐹 修武日常 ›</button>
       <div class="style-tabs" id="styleTabs"></div>
       <div class="techniques-grid" id="techGrid"></div>
     </div>
@@ -3374,8 +3381,8 @@ service cloud.firestore {
       <span>資料庫</span>
     </button>
     <button class="bottom-tab" data-tab="training" id="tabTraining">
-      <i class="fas fa-dumbbell"></i>
-      <span>訓練紀錄</span>
+      <i class="fas fa-list-check"></i>
+      <span>每日任務</span>
     </button>
     <button class="bottom-tab" data-tab="kyudo" id="tabKyudo">
       <i class="fas fa-bullseye"></i>
@@ -3810,6 +3817,7 @@ function renderList() {
         diff +
         '<span class="card-tag"><i class="fas fa-clock"></i> ' + fmtDate(t.updatedAt) + '</span>' +
       '</div>' +
+      (window.gpProfHTML ? window.gpProfHTML(t) : '') +
     '</div>';
   }).join('');
 
@@ -5273,7 +5281,9 @@ document.getElementById('btnClear').addEventListener('click', function() {
    ============================================================ */
 var currentTab = 'database';
 
-function switchTab(tab) {
+var tabHistory = [];
+function switchTab(tab, fromBack) {
+  if (!fromBack && currentTab && currentTab !== tab) tabHistory.push(currentTab);
   currentTab = tab;
   var dbEls = ['introBanner', 'searchBarWrap', 'mainArea', 'fabBtn'];
   var isDb = tab === 'database';
@@ -7799,6 +7809,32 @@ var HARDCODED_FIREBASE_CONFIG = {
   state.firebaseConfig = HARDCODED_FIREBASE_CONFIG;
   saveConfigLocal(HARDCODED_FIREBASE_CONFIG);
   startApp(true);
+})();
+</script>
+
+<script>
+/* 右滑返回上一頁：詳情頁返列表；其他頁按 tab 歷史返回 */
+(function(){
+  var sx=0, sy=0, tracking=false;
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1){tracking=false;return;}
+    var t=e.touches[0];
+    if(t.clientX>32){tracking=false;return;} /* 只認左邊緣起手，避免同捲動/拖卡衝突 */
+    sx=t.clientX; sy=t.clientY; tracking=true;
+  },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!tracking)return; tracking=false;
+    var t=e.changedTouches[0];
+    var dx=t.clientX-sx, dy=Math.abs(t.clientY-sy);
+    if(dx<70||dy>dx*0.6)return;
+    var dv=document.getElementById('detailView');
+    if(dv&&!dv.classList.contains('hidden')&&typeof goBack==='function'){goBack();return;}
+    if(typeof tabHistory!=='undefined'&&tabHistory.length&&typeof switchTab==='function'){
+      switchTab(tabHistory.pop(),true);
+    }
+  },{passive:true});
+  var mini=document.getElementById('gpMini');
+  if(mini)mini.addEventListener('click',function(){if(typeof switchTab==='function')switchTab('training');});
 })();
 </script>
 </body>
