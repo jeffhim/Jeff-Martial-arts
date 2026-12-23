@@ -4,7 +4,7 @@ self.addEventListener('push', function (event) {
   try { data = event.data ? event.data.json() : {}; } catch (e) {
     data = { body: event.data ? event.data.text() : '' };
   }
-  var title = data.title || '小奶奶提你練功夫 🐹';
+  var title = data.title || '小奶奶提你練功夫';
   var options = {
     body: data.body || 'Papa，今日到期嘅套路等緊你，成套打一次啦。',
     icon: 'icon-180.png',

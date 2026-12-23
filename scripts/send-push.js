@@ -23,7 +23,7 @@ try {
 webpush.setVapidDetails('mailto:jeffhim@users.noreply.github.com', pub, priv);
 
 const payload = JSON.stringify({
-  title: '小奶奶提你練功夫 🐹',
+  title: '小奶奶提你練功夫',
   body: 'Papa，今日到期嘅套路等緊你，成套打一次啦。',
   url: 'https://jeffhim.github.io/Jeff-Martial-arts/'
 });
