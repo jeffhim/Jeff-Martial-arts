@@ -3089,14 +3089,19 @@ service cloud.firestore {
 (function(){
   var KEY='jeffMartialGame';
   var TITLES=['初入門牆','纏絲初成','鬆沉有功','勁路漸通','虛實分明','剛柔並濟','上善若水','止戈為武'];
-  var XP_PER_FORM=30;
+  // 經驗值按套路難度計（用返套路本身嘅 difficulty 欄位）；未設定難度預設中級
+  var DIFF_XP={'初級':5,'中級':10,'高級':15,'深造':20};
+  function diffOf(t){return DIFF_XP[t&&t.difficulty]?t.difficulty:'中級';}
+  function xpOf(t){return DIFF_XP[diffOf(t)];}
+  window.gpXpOf=xpOf;window.gpDiffOf=diffOf;
   var PRAISE=['好嘢 Papa！小奶奶見到你有練㗎。','勁呀，鬆沉有功，慢慢嚟。','完成啦！飲啖水，抖一抖先。','Papa 好叻，今日又進步少少。','成套打完，纏絲勁出嚟啦。'];
   function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
   function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
   var state2=load(); state2.xp=state2.xp||0;
   state2.reminder=state2.reminder||{on:false,time:'20:00',lastFired:''};
   function ready(){return typeof state!=='undefined'&&state&&Array.isArray(state.techniques)&&typeof togglePractice==='function';}
-  function levelOf(xp){var lv=1,need=100,acc=0;while(xp>=acc+need){acc+=need;lv++;need=Math.round(need*1.4);}return{lv:lv,title:TITLES[Math.min(lv-1,TITLES.length-1)],into:xp-acc,need:need};}
+  function levelOf(xp){var lv=1,need=50,acc=0; // 門檻由100調低至50起（每級×1.4）：XP改按難度5-20計，舊門檻會升得太慢；累計XP保留，門檻降低只會令等級不變或上升，唔會倒退
+    while(xp>=acc+need){acc+=need;lv++;need=Math.round(need*1.4);}return{lv:lv,title:TITLES[Math.min(lv-1,TITLES.length-1)],into:xp-acc,need:need};}
   function practicedDays(){
     var days={};
     if(ready())state.techniques.forEach(function(t){(t.practiceLog||[]).forEach(function(e){days[e.date]=true;});});
@@ -3196,11 +3201,11 @@ service cloud.firestore {
       var isDone=r.status==='done';
       var b=document.createElement('button');
       b.className='gp-task'+(isDone?' done':'');
-      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+XP_PER_FORM+' XP</span>';
+      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+xpOf(r.t)+' XP</span>';
       b.querySelector('.nm').textContent='成套「'+r.t.name+'」';
       var ago=r.last?(r.daysAgo+' 日冇練 · 上次 '+r.last):'從未練習';
       var label=r.status==='due'?'🔴 到期':(r.status==='soon'?'🟡 就到期':'✓ 今日已練');
-      b.querySelector('.sub').textContent=(r.t.style?r.t.style+'｜':'')+label+' · 提醒日數 '+r.rd+' 日 · '+ago;
+      b.querySelector('.sub').textContent=(r.t.style?r.t.style+'｜':'')+diffOf(r.t)+' · +'+xpOf(r.t)+' XP｜'+label+' · 提醒日數 '+r.rd+' 日 · '+ago;
       b.onclick=function(){togglePractice(r.t,todayStr());};
       wrap.appendChild(b);
     });
@@ -3218,7 +3223,7 @@ service cloud.firestore {
       var now=hasPracticeOn(t,dateStr);
       if(dateStr===todayStr()&&was!==now){
         var before=levelOf(state2.xp).lv;
-        state2.xp=Math.max(0,state2.xp+(now?XP_PER_FORM:-XP_PER_FORM));
+        state2.xp=Math.max(0,state2.xp+(now?xpOf(t):-xpOf(t)));
         save(state2);
         if(now){
           var pig=document.getElementById('gpPig');
@@ -3799,7 +3804,7 @@ function renderList() {
   el.innerHTML = list.map(function(t, i) {
     var preview = t.history || t.notes || '';
     var hasVid = (t.videoUrls && t.videoUrls.length > 0) || t.videoUrl || t.videoBlob;
-    var diff = t.difficulty ? '<span class="card-tag"><i class="fas fa-signal"></i> ' + esc(t.difficulty) + '</span>' : '';
+    var _d = window.gpDiffOf ? window.gpDiffOf(t) : (t.difficulty || '中級'); var _x = window.gpXpOf ? window.gpXpOf(t) : 10; var diff = '<span class="card-tag"><i class="fas fa-signal"></i> ' + esc(_d) + ' · +' + _x + ' XP</span>';
     var moveCount = (t.moves || []).length;
     var movesTag = moveCount > 0 ? '<span class="card-tag"><i class="fas fa-list-ol"></i> ' + moveCount + ' 招</span>' : '';
     var dragHandle = canReorder
@@ -4093,7 +4098,7 @@ function renderDetailContent(t, dv) {
         '<div class="detail-name">' + esc(t.name) + '</div>' +
         '<div class="detail-meta">' +
           '<span>' + esc(t.style) + '</span>' +
-          (t.difficulty ? '<span><i class="fas fa-signal"></i> ' + esc(t.difficulty) + '</span>' : '') +
+          '<span><i class="fas fa-signal"></i> ' + esc(window.gpDiffOf ? window.gpDiffOf(t) : (t.difficulty || '中級')) + ' · +' + (window.gpXpOf ? window.gpXpOf(t) : 10) + ' XP</span>' +
           '<span><i class="fas fa-calendar-plus"></i> ' + fmtDate(t.createdAt) + '</span>' +
           '<span><i class="fas fa-pen-to-square"></i> ' + fmtDate(t.updatedAt) + '</span>' +
         '</div>' +
@@ -4329,9 +4334,11 @@ function openForm(existing) {
   }).join('');
   opts += '<option value="__new__">＋ 新增分類組別…</option>';
 
+  var diffXpMap = { '初級': 5, '中級': 10, '高級': 15, '深造': 20 };
   var diffOpts = ['', '初級', '中級', '高級', '深造'].map(function(d) {
-    var label = d || '未設定';
-    return '<option value="' + d + '"' + (existing && existing.difficulty === d ? ' selected' : '') + '>' + label + '</option>';
+    var label = d ? (d + '（+' + diffXpMap[d] + ' XP）') : '未設定（預設中級 +10 XP）';
+    var sel = existing ? (existing.difficulty === d) : (d === '中級');
+    return '<option value="' + d + '"' + (sel ? ' selected' : '') + '>' + label + '</option>';
   }).join('');
 
   overlay.innerHTML =
