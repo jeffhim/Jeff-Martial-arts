@@ -3045,13 +3045,8 @@ service cloud.firestore {
   </div>
   <div class="gp-bar"><i id="gpBar" style="width:0%"></i></div>
   <div class="gp-xp" id="gpXpText">0 XP</div>
-  <h4>📋 每日任務（按頻率到期排）</h4>
+  <h4>📋 每日任務（按每個套路嘅提醒日數到期排）</h4>
   <div id="gpTasks"></div>
-  <details id="gpFreqBox">
-    <summary>⚙️ 每個套路嘅練習頻率（每週次數，可改）</summary>
-    <div id="gpFreqList"></div>
-    <div class="gp-note">預設係估計值，Papa 之後話我知實際頻率，或者直接喺度改數字。改完即刻生效，任務會按新頻率重新排。</div>
-  </details>
   <h4>⏰ 練習提醒</h4>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px">
     <label><input type="checkbox" id="gpRemindOn"> 開提醒</label>
@@ -3066,147 +3061,116 @@ service cloud.firestore {
 (function(){
   var KEY='jeffMartialGame';
   var TITLES=['初入門牆','纏絲初成','鬆沉有功','勁路漸通','虛實分明','剛柔並濟','上善若水','止戈為武'];
-  // 預設每週次數係估計，可喺設定改
-  var ITEMS=[
-    {id:'laojia1',name:'成套老架一路',hint:'專注虛實分清、纏絲由腰胯帶動',xp:40,perWeek:3},
-    {id:'laojia2',name:'成套老架二路（溫招）',hint:'記唔起嗰度停低睇返再接，發勁前先蓄勁',xp:40,perWeek:3},
-    {id:'baji',name:'八極拳小架成套',hint:'震腳要穩，衝拳勁路要通',xp:30,perWeek:2},
-    {id:'pigua',name:'劈掛掌成套',hint:'大開大合，左右要對稱',xp:30,perWeek:2},
-    {id:'bagua',name:'八卦掌成套',hint:'走圈步法要穩',xp:30,perWeek:2},
-    {id:'zhanzhuang',name:'站樁 5 分鐘',hint:'鬆肩沉肘，做熱身或者收功',xp:15,perWeek:4}
-  ];
+  var XP_PER_FORM=30;
   var PRAISE=['好嘢 Papa！小奶奶見到你有練㗎。','勁呀，鬆沉有功，慢慢嚟。','完成啦！飲啖水，抖一抖先。','Papa 好叻，今日又進步少少。','成套打完，纏絲勁出嚟啦。'];
-  function todayStr(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
   function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
-  var state=load();
-  state.xp=state.xp||0; state.days=state.days||{}; state.log=state.log||[]; state.freq=state.freq||{};
-  function perWeek(item){var v=state.freq[item.id];return (typeof v==='number'&&v>=0)?v:item.perWeek;}
-  function weekStart(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());var dow=(x.getDay()+6)%7;x.setDate(x.getDate()-dow);return x;}
-  function itemStats(item){
-    var now=new Date(),ws=weekStart(now),wsStr=todayStr(ws);
-    var count=0,last=null,todayDone=false;
-    state.log.forEach(function(e){
-      if(e.id!==item.id)return;
-      if(e.date>=wsStr)count++;
-      if(!last||e.date>last)last=e.date;
-      if(e.date===todayStr(now))todayDone=true;
-    });
-    var target=perWeek(item),remain=Math.max(0,target-count);
-    var daysLeftInWeek=7-((now.getDay()+6)%7); // 包括今日
-    var daysSince=last?Math.round((new Date(todayStr(now))-new Date(last))/86400000):999;
-    var status;
-    if(target===0)status='off';
-    else if(remain===0)status='doneWeek';
-    else if(remain>=daysLeftInWeek)status='due';       // 再唔練就唔夠日數完成配額
-    else if(daysSince>=Math.max(1,Math.round(7/target)))status='due'; // 超過理想間隔
-    else status='soon';
-    return{count:count,target:target,remain:remain,last:last,daysSince:daysSince,status:status,todayDone:todayDone};
-  }
-  function dueTasks(){
-    var rows=ITEMS.map(function(item){return{item:item,st:itemStats(item)};})
-      .filter(function(r){return r.st.status==='due'||r.st.status==='soon'||r.st.todayDone;});
-    rows.sort(function(a,b){
-      var rank={due:0,soon:1};
-      var ra=a.st.todayDone?2:rank[a.st.status],rb=b.st.todayDone?2:rank[b.st.status];
-      if(ra!==rb)return ra-rb;
-      return b.st.daysSince-a.st.daysSince; // 最耐冇練排先
-    });
-    var doneRows=rows.filter(function(r){return r.st.todayDone;});
-    var openRows=rows.filter(function(r){return !r.st.todayDone;});
-    return doneRows.concat(openRows.slice(0,Math.max(0,3-doneRows.length)));
-  }
+  var state2=load(); state2.xp=state2.xp||0;
+  state2.reminder=state2.reminder||{on:false,time:'20:00',lastFired:''};
+  function ready(){return typeof state!=='undefined'&&state&&Array.isArray(state.techniques)&&typeof togglePractice==='function';}
   function levelOf(xp){var lv=1,need=100,acc=0;while(xp>=acc+need){acc+=need;lv++;need=Math.round(need*1.4);}return{lv:lv,title:TITLES[Math.min(lv-1,TITLES.length-1)],into:xp-acc,need:need};}
+  function practicedDays(){
+    var days={};
+    if(ready())state.techniques.forEach(function(t){(t.practiceLog||[]).forEach(function(e){days[e.date]=true;});});
+    return days;
+  }
   function streak(){
-    var n=0,d=new Date();
-    if(!state.days[todayStr(d)])d.setDate(d.getDate()-1);
-    while(state.days[todayStr(d)]){n++;d.setDate(d.getDate()-1);}
+    var days=practicedDays(),n=0,d=new Date();
+    function ds(x){return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');}
+    if(!days[ds(d)])d.setDate(d.getDate()-1);
+    while(days[ds(d)]){n++;d.setDate(d.getDate()-1);}
     return n;
   }
-  function statusText(st){
-    if(st.status==='off')return'已停用';
-    if(st.status==='doneWeek')return'本週已完成 '+st.count+'/'+st.target+' ✓';
-    var lastTxt=st.last?('上次 '+st.last):'未練過';
-    return (st.status==='due'?'🔴 到期':'🟡 就到期')+' · 本週 '+st.count+'/'+st.target+' · '+lastTxt;
+  // 用返 app 本身每個套路嘅 reminderDays（提醒日數）同 practiceLog
+  function dueRows(){
+    if(!ready())return[];
+    var today=todayStr();
+    var rows=state.techniques.map(function(t){
+      ensurePracticeLog(t);
+      var last=lastPracticeDate(t);
+      var rd=t.reminderDays||14;
+      var daysAgo=last?daysBetween(last,today):999;
+      var doneToday=hasPracticeOn(t,today);
+      var status=doneToday?'done':(daysAgo>=rd?'due':(daysAgo>=rd-2?'soon':'ok'));
+      return{t:t,last:last,rd:rd,daysAgo:daysAgo,status:status};
+    }).filter(function(r){return r.status!=='ok';});
+    var rank={due:0,soon:1,done:2};
+    rows.sort(function(a,b){if(rank[a.status]!==rank[b.status])return rank[a.status]-rank[b.status];return b.daysAgo-a.daysAgo;});
+    return rows;
   }
   function render(say){
-    var L=levelOf(state.xp),st=streak(),tasks=dueTasks();
-    var doneToday=tasks.filter(function(r){return r.st.todayDone;}).length;
+    var L=levelOf(state2.xp),rows=dueRows();
+    var doneToday=rows.filter(function(r){return r.status==='done';}).length;
     document.getElementById('gpLevel').textContent='Lv.'+L.lv+' '+L.title;
-    document.getElementById('gpStreak').textContent='🔥 連續 '+st+' 日';
-    document.getElementById('gpToday').textContent='今日 '+doneToday+'/'+tasks.length+' 個任務';
+    document.getElementById('gpStreak').textContent='🔥 連續 '+streak()+' 日';
+    document.getElementById('gpToday').textContent='今日已練 '+doneToday+' 套';
     document.getElementById('gpBar').style.width=Math.min(100,Math.round(L.into/L.need*100))+'%';
-    document.getElementById('gpXpText').textContent=state.xp+' XP · 距離下一級仲差 '+(L.need-L.into)+' XP';
+    document.getElementById('gpXpText').textContent=state2.xp+' XP · 距離下一級仲差 '+(L.need-L.into)+' XP';
     if(say)document.getElementById('gpSay').textContent=say;
-    else if(tasks.length&&doneToday===tasks.length)document.getElementById('gpSay').textContent='今日到期嘅都練晒，Papa 好叻！';
-    else if(!tasks.length)document.getElementById('gpSay').textContent='本週配額完成晒，休息吓都得。';
+    else if(!ready()||!state.techniques.length)document.getElementById('gpSay').textContent='載入套路資料中⋯';
+    else if(rows.length&&doneToday===rows.length)document.getElementById('gpSay').textContent='到期嘅都練晒，Papa 好叻！';
+    else if(!rows.length)document.getElementById('gpSay').textContent='暫時冇套路到期，休息吓都得。';
     else document.getElementById('gpSay').textContent='Papa，今日打一套啦。';
     var wrap=document.getElementById('gpTasks');wrap.innerHTML='';
-    if(!tasks.length)wrap.innerHTML='<div class="gp-note">暫時冇到期項目，本週配額已完成。</div>';
-    tasks.forEach(function(r){
-      var item=r.item,isDone=r.st.todayDone;
+    if(ready()&&state.techniques.length&&!rows.length)
+      wrap.innerHTML='<div class="gp-note">冇到期套路。去「訓練紀錄」可以隨時打剔練習。</div>';
+    rows.forEach(function(r){
+      var isDone=r.status==='done';
       var b=document.createElement('button');
       b.className='gp-task'+(isDone?' done':'');
-      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+item.xp+' XP</span>';
-      b.querySelector('.nm').textContent=item.name;
-      b.querySelector('.sub').textContent=item.hint+'｜'+statusText(r.st);
-      b.onclick=function(){
-        var date=todayStr();
-        if(isDone){
-          for(var i=state.log.length-1;i>=0;i--){if(state.log[i].id===item.id&&state.log[i].date===date){state.log.splice(i,1);break;}}
-          state.xp=Math.max(0,state.xp-item.xp);
-          if(!state.log.some(function(e){return e.date===date;}))delete state.days[date];
-          save(state);render();
-        }else{
-          var before=levelOf(state.xp).lv;
-          state.log.push({id:item.id,date:date});
-          state.xp+=item.xp;state.days[date]=true;
-          var pig=document.getElementById('gpPig');
-          pig.classList.remove('bounce');void pig.offsetWidth;pig.classList.add('bounce');
-          var after=levelOf(state.xp);
-          save(state);
-          render(after.lv>before?('升級啦！Lv.'+after.lv+' '+after.title+'，Papa 好勁！'):PRAISE[Math.floor(Math.random()*PRAISE.length)]);
-        }
-      };
+      b.innerHTML='<span class="box">'+(isDone?'✓':'')+'</span><span class="txt"><span class="nm"></span><span class="sub"></span></span><span class="xp">+'+XP_PER_FORM+' XP</span>';
+      b.querySelector('.nm').textContent='成套「'+r.t.name+'」';
+      var ago=r.last?(r.daysAgo+' 日冇練 · 上次 '+r.last):'從未練習';
+      var label=r.status==='due'?'🔴 到期':(r.status==='soon'?'🟡 就到期':'✓ 今日已練');
+      b.querySelector('.sub').textContent=(r.t.style?r.t.style+'｜':'')+label+' · 提醒日數 '+r.rd+' 日 · '+ago;
+      b.onclick=function(){togglePractice(r.t,todayStr());};
       wrap.appendChild(b);
     });
-    var fl=document.getElementById('gpFreqList');fl.innerHTML='';
-    ITEMS.forEach(function(item){
-      var st2=itemStats(item);
-      var row=document.createElement('div');row.className='gp-freq';
-      row.innerHTML='<span class="nm"></span><span class="st"></span><input type="number" min="0" max="14" step="1"><span>次/週</span>';
-      row.querySelector('.nm').textContent=item.name;
-      row.querySelector('.st').textContent=statusText(st2);
-      var inp=row.querySelector('input');inp.value=perWeek(item);
-      inp.onchange=function(){
-        var v=parseInt(inp.value,10);if(isNaN(v)||v<0)v=0;if(v>14)v=14;
-        state.freq[item.id]=v;save(state);render();
-      };
-      fl.appendChild(row);
-    });
+  }
+  // 接返現有 togglePractice：喺邊度打剔（每日任務或者訓練紀錄）都計 XP 同更新面板
+  var hooked=false;
+  function hook(){
+    if(hooked||!ready())return;hooked=true;
+    var orig=togglePractice;
+    togglePractice=function(t,dateStr){
+      var was=hasPracticeOn(t,dateStr);
+      orig(t,dateStr);
+      var now=hasPracticeOn(t,dateStr);
+      if(dateStr===todayStr()&&was!==now){
+        var before=levelOf(state2.xp).lv;
+        state2.xp=Math.max(0,state2.xp+(now?XP_PER_FORM:-XP_PER_FORM));
+        save(state2);
+        if(now){
+          var pig=document.getElementById('gpPig');
+          pig.classList.remove('bounce');void pig.offsetWidth;pig.classList.add('bounce');
+          var after=levelOf(state2.xp);
+          render(after.lv>before?('升級啦！Lv.'+after.lv+' '+after.title+'，Papa 好勁！'):PRAISE[Math.floor(Math.random()*PRAISE.length)]);
+        }else render();
+      }else render();
+      if(typeof updateTrainBadge==='function')updateTrainBadge();
+    };
   }
   // ---- 練習提醒 ----
-  state.reminder=state.reminder||{on:false,time:'20:00',lastFired:''};
   var rOn=document.getElementById('gpRemindOn'),rTime=document.getElementById('gpRemindTime'),
       rPerm=document.getElementById('gpRemindPerm'),rStatus=document.getElementById('gpRemindStatus');
   function remindStatus(){
     if(!('Notification' in window))rStatus.textContent='呢個瀏覽器唔支援通知';
-    else if(Notification.permission==='granted')rStatus.textContent=state.reminder.on?('會喺 '+state.reminder.time+' 提你'):'通知已允許，未開提醒';
+    else if(Notification.permission==='granted')rStatus.textContent=state2.reminder.on?('會喺 '+state2.reminder.time+' 提你'):'通知已允許，未開提醒';
     else if(Notification.permission==='denied')rStatus.textContent='通知被拒絕，要去系統設定開返';
     else rStatus.textContent='未允許通知，撳「允許通知」';
   }
-  rOn.checked=!!state.reminder.on;rTime.value=state.reminder.time||'20:00';
-  rOn.onchange=function(){state.reminder.on=rOn.checked;save(state);remindStatus();};
-  rTime.onchange=function(){state.reminder.time=rTime.value||'20:00';state.reminder.lastFired='';save(state);remindStatus();};
+  rOn.checked=!!state2.reminder.on;rTime.value=state2.reminder.time||'20:00';
+  rOn.onchange=function(){state2.reminder.on=rOn.checked;save(state2);remindStatus();};
+  rTime.onchange=function(){state2.reminder.time=rTime.value||'20:00';state2.reminder.lastFired='';save(state2);remindStatus();};
   rPerm.onclick=function(){
     if(!('Notification' in window)){remindStatus();return;}
     Notification.requestPermission().then(function(){remindStatus();});
   };
   function fireReminder(){
-    var left=dueTasks().filter(function(r){return !r.st.todayDone;});
+    var left=dueRows().filter(function(r){return r.status==='due';});
     if(!left.length)return;
     var title='小奶奶提你練功夫 🐹';
-    var body='Papa，今日到期未練：'+left.map(function(r){return r.item.name;}).join('、');
+    var body='Papa，有 '+left.length+' 套到期未練：'+left.slice(0,3).map(function(r){return r.t.name;}).join('、');
     if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
       navigator.serviceWorker.getRegistration().then(function(reg){
         if(reg&&reg.showNotification)reg.showNotification(title,{body:body});
@@ -3215,14 +3179,22 @@ service cloud.firestore {
     }else{try{new Notification(title,{body:body});}catch(e){}}
   }
   function checkReminder(){
-    if(!state.reminder.on||!('Notification' in window)||Notification.permission!=='granted')return;
-    var now=new Date(),date=todayStr(now);
+    if(!state2.reminder.on||!('Notification' in window)||Notification.permission!=='granted')return;
+    var now=new Date();
+    var date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
     var hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-    if(hm>=state.reminder.time&&state.reminder.lastFired!==date){
-      state.reminder.lastFired=date;save(state);fireReminder();
+    if(hm>=state2.reminder.time&&state2.reminder.lastFired!==date){
+      state2.reminder.lastFired=date;save(state2);fireReminder();
     }
   }
-  render();remindStatus();checkReminder();setInterval(checkReminder,30000);
+  render();remindStatus();
+  var tries=0;
+  var iv=setInterval(function(){
+    hook();render();checkReminder();
+    if(++tries>20)clearInterval(iv);
+  },1000);
+  setInterval(checkReminder,30000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){hook();render();checkReminder();}});
 })();
 </script>
 
